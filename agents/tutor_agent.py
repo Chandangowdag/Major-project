@@ -1,95 +1,102 @@
+from concurrent.futures import ThreadPoolExecutor
 from agents.base_agent import BaseAgent
 from orchestrator.state import GraphState
 from services.llm_service import LLMService
 from services.knowledge_service import KnowledgeService
-from memory.session_store import SessionStore
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-
+from langchain_core.messages import HumanMessage, SystemMessage
 
 class TutorAgent(BaseAgent):
-
     def __init__(self):
+        super().__init__()
         self.llm_service = LLMService()
         self.knowledge_service = KnowledgeService()
-        self.session_store = SessionStore()
 
     def run(self, state: GraphState) -> GraphState:
-        # 1. Fetch current topic
-        stages = state.curriculum_plan.get("learning_stages", [])
-        if not stages:
-            state.tutor_session = {"error": "No curriculum available"}
-            return state
-
-        mod_idx = state.current_module_index
-        top_idx = state.current_topic_index
-
-        if mod_idx >= len(stages):
-            state.tutor_session = {"content": "Curriculum completed."}
-            return state
-
-        current_stage = stages[mod_idx]
-        all_skills = current_stage.get("skills", [])
+        """
+        The node function for LangGraph. 
+        Generates the full module lecture and updates the state.
+        """
+        lecture_content = self.generate_full_module_lecture(state)
         
-        if mod_idx < len(all_skills):
-            skill_data = all_skills[mod_idx]
-            topics = skill_data.get("topics", [])
-            if top_idx < len(topics):
-                topic = topics[top_idx]
-                skill = skill_data["skill"]
-            else:
-                # Fallback if indices are slightly off
-                topic = topics[-1]
-                skill = skill_data["skill"]
-        else:
-            state.tutor_session = {"content": "Stage completed."}
-            return state
-
-        # 2. Retrieve RAG context
-        result = self.knowledge_service.retrieve_with_crag(topic)
-        context = result.get("context", "")
-
-        # 3. Load history
-        history_data = self.session_store.get_history(state.session_id or "default")
-        
-        # 4. Determine Mode: Q&A or Lesson?
-        last_msg = history_data[-1] if history_data else None
-        is_question = last_msg and last_msg["role"] == "user"
-
-        messages = [SystemMessage(content=f"""
-            You are an expert AI Tutor teaching '{skill}'. 
-            Current Topic: {topic}
-            Context: {context}
-            
-            Guidelines:
-            - Use Markdown for formatting.
-            - If the user asks a question, answer it directly using the context.
-            - If it's a new lesson, explain the topic clearly with an example.
-            - Keep responses educational and encouraging.
-        """)]
-
-        for h in history_data[-8:]:
-            if h["role"] == "user":
-                messages.append(HumanMessage(content=h["content"]))
-            else:
-                messages.append(AIMessage(content=h["content"]))
-
-        if not is_question:
-            # It's a "Next Topic" or initial trigger -> Deliver lesson
-            messages.append(HumanMessage(content=f"Please deliver the lesson for the topic: {topic}"))
-
-        # 5. Generate Response
-        response = self.llm_service.generate(messages)
-
-        # 6. Save & Update
+        # Store in tutor_session for the frontend/next nodes
         state.tutor_session = {
-            "skill": skill,
-            "topic": topic,
-            "content": response.content
+            "lecture_text": lecture_content,
+            "module_index": state.current_module_index
         }
         
-        # Sync history
-        history_data.append({"role": "assistant", "content": response.content, "topic": topic})
-        self.session_store.save_history(state.session_id or "default", history_data)
-        state.chat_history = history_data
-
         return state
+
+    def generate_full_module_lecture(self, state: GraphState) -> str:
+        """
+        Aggregates skills and topics to generate a master lecture.
+        Includes a fallback 'Emergency Mode' if curriculum stages are missing.
+        """
+        stages = state.curriculum_plan.get("learning_stages", [])
+        current_idx = state.current_module_index
+        
+        # 1. Fallback / Emergency Mode Logic
+        # If no stages exist but we have a topic in the session metadata or context
+        if not stages:
+            # Check if we have a specific topic to teach from the metadata
+            fallback_topic = state.tutor_session.get("topic") if state.tutor_session else "General Technical Concepts"
+            
+            # Use Persona logic even in fallback
+            exp_years = state.user_input.experience_years if state.user_input else 0
+            persona = self._get_persona(exp_years)
+            
+            system_prompt = f"""
+            You are a Master Technical Educator in 'Direct Instruction' mode.
+            {persona}
+            TASK: Teach the topic of '{fallback_topic}' comprehensively.
+            STRUCTURE: Use professional Markdown with logical headers and code blocks.
+            """
+            messages = [SystemMessage(content=system_prompt), HumanMessage(content=f"Teach me about {fallback_topic}")]
+            response = self.llm_service.generate(messages)
+            return response.content if hasattr(response, 'content') else str(response)
+
+        # 2. Standard Flow (Stages Exist)
+        if current_idx >= len(stages):
+            current_idx = len(stages) - 1
+
+        current_stage = stages[current_idx]
+        stage_name = current_stage.get("stage_name", f"Phase {current_stage.get('stage')}")
+        all_skills = current_stage.get("skills", [])
+        
+        # Parallel Retrieval
+        module_context_map = []
+        def process_skill(skill_data):
+            skill_name = skill_data["skill"]
+            topics = skill_data.get("topics", [])
+            skill_topics_with_context = []
+            for topic in topics:
+                rag_result = self.knowledge_service.retrieve_with_crag(topic, domain=skill_name)
+                skill_topics_with_context.append({"topic": topic, "context": rag_result.get("context", "")})
+            return {"skill": skill_name, "topics": skill_topics_with_context}
+
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            module_context_map = list(executor.map(process_skill, all_skills))
+
+        exp_years = state.user_input.experience_years if state.user_input else 0
+        persona_instruction = self._get_persona(exp_years)
+
+        system_prompt = f"""
+        You are a Master Technical Educator.
+        Module: {stage_name}
+        {persona_instruction}
+        TASK: Write a comprehensive Master Lecture for these skills: {module_context_map}
+        IMPORTANT: Insert '[NEW_PAGE]' before major shifts in topic.
+        Avoid exclamation marks.
+        """
+        
+        messages = [SystemMessage(content=system_prompt), HumanMessage(content="Generate the full technical lecture.")]
+        response = self.llm_service.generate(messages)
+        content = response.content if hasattr(response, 'content') else str(response)
+        return str(content) if content else "Generation failed. Please retry."
+
+    def _get_persona(self, exp_years: float) -> str:
+        if exp_years <= 2:
+            return "PERSONA: 'The Storyteller'. Use analogies. Comment code. Assume zero base."
+        elif exp_years <= 5:
+            return "PERSONA: 'The Architect'. Focus on best practices and scalability. Use industry jargon."
+        else:
+            return "PERSONA: 'The Colleague'. Dense, fast-paced, performance-focused. Skip boilerplate."

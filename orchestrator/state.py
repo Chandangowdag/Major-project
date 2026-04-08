@@ -11,6 +11,7 @@ class UserInput(BaseModel):
 
 class GraphState(BaseModel):
     # ===== User Input =====
+    user_id: Optional[str] = None
     user_input: Optional[UserInput] = None
     session_id: Optional[str] = "default_session"
 
@@ -30,7 +31,17 @@ class GraphState(BaseModel):
     current_topic_index: int = 0
     chat_history: List[Dict[str, str]] = []
     completed_topics: List[str] = []
-    active_quiz: Optional[Dict[str, Any]] = None
+    active_quiz: Optional[Dict[str, Any]] = None # Still used for the current question
+    current_quiz_batch: Optional[List[Dict[str, Any]]] = None # Stores the full 10+ question batch
+    current_quiz_index: int = 0 # Tracks which question we are on in the batch
+    quiz_results: List[bool] = [] # Tracks pass/fail for each question in the batch
+    
+    # New tracking fields for enforcement
+    quiz_scores: List[float] = [] # Track scores for the current module
+    module_attempts: int = 0
+    needs_review: bool = False
+    last_feedback: Optional[str] = None
+    preferred_pedagogy: Optional[str] = None # Stores synthesized learner feedback for tutor adaptation
 
     # ===== Control Fields =====
     current_step: Optional[str] = None

@@ -8,6 +8,8 @@ class RoleNotFoundError(Exception):
     pass
 
 
+from utils.logger import logger
+
 class OntologyService:
     def __init__(self, ontology_path: str = "data/skill_ontology.json"):
         if not os.path.exists(ontology_path):
@@ -18,20 +20,17 @@ class OntologyService:
 
         # Precompute normalized role mapping
         self.normalized_roles = {
-            role.lower(): role for role in self.ontology.keys()
+            role.strip().lower(): role for role in self.ontology.keys()
         }
+        logger.info(f"Ontology loaded with {len(self.normalized_roles)} roles: {list(self.normalized_roles.values())}")
 
     def get_role_skills(self, role_name: str) -> Dict:
-        """
-        Returns the skill map for a given role.
-        Handles case normalization and fuzzy matching.
-        """
-
         role_input = role_name.strip().lower()
 
         # 1️⃣ Exact normalized match
         if role_input in self.normalized_roles:
             actual_role = self.normalized_roles[role_input]
+            logger.info(f"Exact match found for role: {actual_role}")
             return self.ontology[actual_role]["skills"]
 
         # 2️⃣ Fuzzy matching
@@ -39,12 +38,13 @@ class OntologyService:
             role_input,
             self.normalized_roles.keys(),
             n=1,
-            cutoff=0.6  # similarity threshold
+            cutoff=0.4  # Lower cutoff to be more flexible, but exact match takes precedence
         )
 
         if possible_matches:
             matched_normalized = possible_matches[0]
             actual_role = self.normalized_roles[matched_normalized]
+            logger.info(f"Fuzzy match found: '{role_name}' -> '{actual_role}'")
             return self.ontology[actual_role]["skills"]
 
         # 3️⃣ No match found

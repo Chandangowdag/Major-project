@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String
+from sqlalchemy import create_engine, Column, Integer, String, Text, JSON
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
@@ -17,6 +17,15 @@ class UserModel(Base):
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String, unique=True, index=True)
     hashed_password = Column(String)
+
+class LessonCache(Base):
+    __tablename__ = "lesson_cache"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, index=True)
+    stage_id = Column(Integer, index=True) # Index of the learning stage
+    lecture_text = Column(Text)
+    quiz_data = Column(JSON, nullable=True) # Optional: cached quiz for the lecture
 
 def get_db():
     db = SessionLocal()

@@ -4,6 +4,9 @@ from orchestrator.state import GraphState
 
 class SkillGapAgent(BaseAgent):
 
+    def __init__(self):
+        super().__init__()
+
     def run(self, state: GraphState) -> GraphState:
 
         enterprise_map = state.enterprise_skill_map
@@ -15,13 +18,18 @@ class SkillGapAgent(BaseAgent):
 
         current_skills = enterprise_map["current_role_skills"]
         target_skills = enterprise_map["target_role_skills"]
+        llm_estimated_current = enterprise_map.get("llm_estimated_current")
 
         gap_results = []
         total_gap_score = 0
 
         for skill, target_level in target_skills.items():
 
-            current_level = current_skills.get(skill, 0)
+            if llm_estimated_current and skill in llm_estimated_current:
+                current_level = llm_estimated_current[skill]
+            else:
+                current_level = current_skills.get(skill, 0)
+            
             gap = max(target_level - current_level, 0)
 
             priority = self._assign_priority(gap)

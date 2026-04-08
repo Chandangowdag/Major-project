@@ -1,13 +1,16 @@
-# from services.knowledge_service import KnowledgeService
-
-# service = KnowledgeService()
-# service.ingest_documents()
 from services.knowledge_service import KnowledgeService
+import sys
 
-service = KnowledgeService()
+def main():
+    print("Initializing Knowledge Ingestion...")
+    service = KnowledgeService()
+    
+    try:
+        service.ingest_documents()
+        print("\nIngestion completed successfully.")
+    except Exception as e:
+        print(f"\nError during ingestion: {e}")
+        sys.exit(1)
 
-result = service.retrieve_with_crag("What is the news of current war ongoing in Ukraine?")
-print()
-print(result["mode"])
-print(result["context"])
-print(result["sources"])
+if __name__ == "__main__":
+    main()

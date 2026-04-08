@@ -17,6 +17,7 @@ class LLMProfileOutput(BaseModel):
 class UserProfilingAgent(BaseAgent):
 
     def __init__(self):
+        super().__init__()
         self.llm_service = LLMService()
 
     def run(self, state: GraphState) -> GraphState:
