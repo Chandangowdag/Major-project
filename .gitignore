@@ -1,0 +1,61 @@
+# =========================
+# Environment & Secrets
+# =========================
+.env
+.env*
+!.env.example
+venv/
+env/
+ENV/
+
+# =========================
+# Databases & Data Stores
+# =========================
+# Ignore local SQLite database
+tutor_app.db
+*.db
+*.sqlite3
+
+# Ignore ChromaDB generated vector data
+data/vector_db/
+
+# Ignore Knowledge Base documents (Large PDFs/Assets)
+data/knowledge_base/
+
+# =========================
+# Python
+# =========================
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.log
+
+# =========================
+# Frontend (React/Vite)
+# =========================
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.npm/
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/.env.local
+frontend/.env.development.local
+frontend/.env.test.local
+frontend/.env.production.local
+
+# =========================
+# OS / IDE
+# =========================
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
