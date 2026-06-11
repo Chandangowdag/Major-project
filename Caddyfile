@@ -1,0 +1,17 @@
+{
+    # Replace with your domain or server IP
+    email your-email@example.com
+}
+
+# Replace :80 with your domain name later for automatic HTTPS
+:80 {
+    # Proxy API requests to the backend
+    handle_path /api/* {
+        reverse_proxy backend:8080
+    }
+
+    # Proxy everything else to the frontend
+    handle {
+        reverse_proxy frontend:80
+    }
+}

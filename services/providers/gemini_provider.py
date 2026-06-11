@@ -9,6 +9,7 @@ class GeminiProvider:
             temperature=TEMPERATURE,
             google_api_key=GOOGLE_API_KEY,
             timeout=60, # 60 seconds timeout
+            max_retries=5,
         )
 
     def generate(self, messages):

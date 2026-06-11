@@ -7,12 +7,33 @@ from langchain_community.vectorstores import Chroma
 from config import GOOGLE_API_KEY
 from langchain_core.messages import HumanMessage
 from services.llm_service import LLMService
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from langchain_google_genai._common import GoogleGenerativeAIError
+
+class RetryableGoogleEmbeddings(GoogleGenerativeAIEmbeddings):
+    @retry(
+        stop=stop_after_attempt(5),
+        wait=wait_exponential(multiplier=1, min=4, max=30),
+        retry=retry_if_exception_type(GoogleGenerativeAIError),
+        reraise=True
+    )
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return super().embed_documents(texts)
+
+    @retry(
+        stop=stop_after_attempt(5),
+        wait=wait_exponential(multiplier=1, min=4, max=30),
+        retry=retry_if_exception_type(GoogleGenerativeAIError),
+        reraise=True
+    )
+    def embed_query(self, text: str) -> list[float]:
+        return super().embed_query(text)
 
 class KnowledgeService:
     def __init__(self):
         self.base_path = Path("data/knowledge_base")
         self.persist_directory = "data/vector_db"
-        self.embeddings = GoogleGenerativeAIEmbeddings(
+        self.embeddings = RetryableGoogleEmbeddings(
             model="models/gemini-embedding-001",
             google_api_key=GOOGLE_API_KEY
         )
